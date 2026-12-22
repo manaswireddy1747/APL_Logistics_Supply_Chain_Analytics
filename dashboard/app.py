@@ -86,8 +86,7 @@ st.markdown("""
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-DATA_FILE = BASE_DIR / "data" / "processed" / "apl_cleaned.csv"
-
+DATA_FILE = BASE_DIR / "data" / "deployment" / "apl_dashboard_demo.csv"
 REPORT_DIR = BASE_DIR / "outputs" / "reports"
 
 # ==========================================
@@ -189,60 +188,51 @@ if page == "Executive Overview":
 
     st.subheader("Executive Overview")
 
-    # Calculate business KPIs
-    total_sales = df["Sales"].sum()
-    total_profit = df["Order Profit Per Order"].sum()
-    profit_margin = (total_profit / total_sales) * 100
-    average_profit = df["Order Profit Per Order"].mean()
+    # Calculate business KPIs from aggregated data
+    total_sales = df["Total_Sales"].sum()
+    total_profit = df["Total_Profit"].sum()
+    total_records = df["Records"].sum()
 
-    loss_percentage = (
-        (df["Order Profit Per Order"] < 0).mean() * 100
+    profit_margin = (
+        total_profit / total_sales * 100
+        if total_sales != 0 else 0
     )
 
+    average_profit = (
+        total_profit / total_records
+        if total_records != 0 else 0
+    )
+
+    # Calculate late delivery percentage using record counts
     non_cancelled = df[
         df["Delivery Status"] != "Shipping canceled"
     ]
 
+    non_cancelled_records = non_cancelled["Records"].sum()
+
+    late_records = non_cancelled.loc[
+        non_cancelled["Delivery Status"] == "Late delivery",
+        "Records"
+    ].sum()
+
     late_percentage = (
-        (non_cancelled["Delivery Status"] == "Late delivery").mean()
-        * 100
+        late_records / non_cancelled_records * 100
+        if non_cancelled_records != 0 else 0
     )
 
     # KPI Cards - Row 1
     col1, col2, col3 = st.columns(3)
 
-    col1.metric(
-        "Total Sales",
-        f"{total_sales:,.2f}"
-    )
-
-    col2.metric(
-        "Total Profit",
-        f"{total_profit:,.2f}"
-    )
-
-    col3.metric(
-        "Profit Margin",
-        f"{profit_margin:.2f}%"
-    )
+    col1.metric("Total Sales", f"{total_sales:,.2f}")
+    col2.metric("Total Profit", f"{total_profit:,.2f}")
+    col3.metric("Profit Margin", f"{profit_margin:.2f}%")
 
     # KPI Cards - Row 2
     col4, col5, col6 = st.columns(3)
 
-    col4.metric(
-        "Average Profit",
-        f"{average_profit:.2f}"
-    )
-
-    col5.metric(
-        "Loss Records",
-        f"{loss_percentage:.2f}%"
-    )
-
-    col6.metric(
-        "Late Deliveries",
-        f"{late_percentage:.2f}%"
-    )
+    col4.metric("Average Profit per Record", f"{average_profit:.2f}")
+    col5.metric("Total Records", f"{total_records:,.0f}")
+    col6.metric("Late Deliveries", f"{late_percentage:.2f}%")
 
     st.divider()
 
@@ -250,16 +240,16 @@ if page == "Executive Overview":
     st.subheader("Sales Performance by Market")
 
     market_sales = (
-        df.groupby("Market")["Sales"]
+        df.groupby("Market")["Total_Sales"]
         .sum()
         .reset_index()
-        .sort_values("Sales", ascending=False)
+        .sort_values("Total_Sales", ascending=False)
     )
 
     fig_market = px.bar(
         market_sales,
         x="Market",
-        y="Sales",
+        y="Total_Sales",
         color="Market",
         title="Total Sales by Market",
         text_auto=".2s"
@@ -270,10 +260,7 @@ if page == "Executive Overview":
         template="plotly_white"
     )
 
-    st.plotly_chart(
-        fig_market,
-        use_container_width=True
-    )
+    st.plotly_chart(fig_market, use_container_width=True)
 
     st.divider()
 
@@ -281,7 +268,7 @@ if page == "Executive Overview":
     st.subheader("Profit Contribution by Customer Segment")
 
     segment_profit = (
-        df.groupby("Customer Segment")["Order Profit Per Order"]
+        df.groupby("Customer Segment")["Total_Profit"]
         .sum()
         .reset_index()
     )
@@ -289,19 +276,15 @@ if page == "Executive Overview":
     fig_segment = px.pie(
         segment_profit,
         names="Customer Segment",
-        values="Order Profit Per Order",
+        values="Total_Profit",
         title="Profit Share by Customer Segment",
         hole=0.45
     )
 
-    fig_segment.update_layout(
-        template="plotly_white"
-    )
+    fig_segment.update_layout(template="plotly_white")
 
-    st.plotly_chart(
-        fig_segment,
-        use_container_width=True
-    )
+    st.plotly_chart(fig_segment, use_container_width=True)
+
 
 # ==========================================
 # SALES & PROFITABILITY PAGE
@@ -324,16 +307,21 @@ elif page == "Sales & Profitability":
         df["Category Name"].isin(selected_categories)
     ]
 
-    # Calculate KPIs
-    total_sales = filtered_df["Sales"].sum()
-    total_profit = filtered_df["Order Profit Per Order"].sum()
+   
+    # Calculate KPIs using aggregated data
+    total_sales = filtered_df["Total_Sales"].sum()
+    total_profit = filtered_df["Total_Profit"].sum()
+    total_records = filtered_df["Records"].sum()
 
     profit_margin = (
         total_profit / total_sales * 100
         if total_sales != 0 else 0
     )
 
-    average_profit = filtered_df["Order Profit Per Order"].mean()
+    average_profit = (
+        total_profit / total_records
+        if total_records != 0 else 0
+    )
 
     # KPI cards
     col1, col2, col3, col4 = st.columns(4)
@@ -341,7 +329,7 @@ elif page == "Sales & Profitability":
     col1.metric("Total Sales", f"{total_sales:,.2f}")
     col2.metric("Total Profit", f"{total_profit:,.2f}")
     col3.metric("Profit Margin", f"{profit_margin:.2f}%")
-    col4.metric("Average Profit", f"{average_profit:.2f}")
+    col4.metric("Average Profit per Record", f"{average_profit:.2f}")
 
     st.divider()
 
@@ -349,19 +337,19 @@ elif page == "Sales & Profitability":
     st.subheader("Sales by Product Category")
 
     category_sales = (
-        filtered_df.groupby("Category Name")["Sales"]
-        .sum()
+        filtered_df.groupby("Category Name")
+        .agg(Total_Sales=("Total_Sales", "sum"))
         .reset_index()
-        .sort_values("Sales", ascending=False)
+        .sort_values("Total_Sales", ascending=False)
     )
 
     fig_sales = px.bar(
         category_sales,
-        x="Sales",
+        x="Total_Sales",
         y="Category Name",
         orientation="h",
         title="Category-wise Sales",
-        color="Sales",
+        color="Total_Sales",
         text_auto=".2s"
     )
 
@@ -378,21 +366,19 @@ elif page == "Sales & Profitability":
     st.subheader("Profit by Product Category")
 
     category_profit = (
-        filtered_df.groupby("Category Name")[
-            "Order Profit Per Order"
-        ]
-        .sum()
+        filtered_df.groupby("Category Name")
+        .agg(Total_Profit=("Total_Profit", "sum"))
         .reset_index()
-        .sort_values("Order Profit Per Order", ascending=False)
+        .sort_values("Total_Profit", ascending=False)
     )
 
     fig_profit = px.bar(
         category_profit,
-        x="Order Profit Per Order",
+        x="Total_Profit",
         y="Category Name",
         orientation="h",
         title="Category-wise Total Profit",
-        color="Order Profit Per Order",
+        color="Total_Profit",
         text_auto=".2s"
     )
 
@@ -411,8 +397,8 @@ elif page == "Sales & Profitability":
     market_comparison = (
         filtered_df.groupby("Market")
         .agg(
-            Total_Sales=("Sales", "sum"),
-            Total_Profit=("Order Profit Per Order", "sum")
+            Total_Sales=("Total_Sales", "sum"),
+            Total_Profit=("Total_Profit", "sum")
         )
         .reset_index()
     )
@@ -430,8 +416,7 @@ elif page == "Sales & Profitability":
         y="Amount",
         color="Metric",
         barmode="group",
-        title="Sales and Profit Comparison by Market",
-       
+        title="Sales and Profit Comparison by Market"
     )
 
     fig_market.update_layout(template="plotly_white")
@@ -441,24 +426,29 @@ elif page == "Sales & Profitability":
     # Detailed table
     st.subheader("Category Performance Details")
 
-    st.dataframe(
-        category_profit.merge(
-            category_sales,
-            on="Category Name"
-        ).round(2),
-        use_container_width=True
+    category_details = category_sales.merge(
+        category_profit,
+        on="Category Name"
     )
 
+    st.dataframe(
+        category_details.round(2),
+        use_container_width=True,
+        hide_index=True
+    )
+
+
 elif page == "Product Analysis":
+    
     st.subheader("Product Performance Analysis")
 
     # Product-wise sales and profit
     product_performance = (
         df.groupby("Product Name")
         .agg(
-            Total_Sales=("Sales", "sum"),
-            Total_Profit=("Order Profit Per Order", "sum"),
-            Records=("Product Name", "count")
+            Total_Sales=("Total_Sales", "sum"),
+            Total_Profit=("Total_Profit", "sum"),
+            Records=("Records", "sum")
         )
         .reset_index()
     )
@@ -497,7 +487,7 @@ elif page == "Product Analysis":
 
     if not loss_products.empty:
         st.dataframe(
-            loss_products,
+            loss_products.round(2),
             use_container_width=True,
             hide_index=True
         )
@@ -512,99 +502,41 @@ elif page == "Product Analysis":
     st.dataframe(
         product_performance.sort_values(
             "Total_Sales", ascending=False
-        ),
+        ).round(2),
         use_container_width=True,
         hide_index=True
     )
 
+
 elif page == "Customer Analysis":
-    st.subheader("Customer Performance Analysis")
+    
+    st.subheader("Customer Segment Performance Analysis")
 
-    # Customer-wise performance
-    customer_performance = (
-        df.groupby("Customer Id")
-        .agg(
-            Total_Sales=("Sales", "sum"),
-            Total_Profit=("Order Profit Per Order", "sum"),
-            Records=("Customer Id", "count")
-        )
-        .reset_index()
-    )
-
-    # Top 10 customers by sales
-    top_sales_customers = customer_performance.sort_values(
-        "Total_Sales", ascending=False
-    ).head(10)
-
-    st.subheader("Top 10 Customers by Sales")
-
-    fig_customer_sales = px.bar(
-        top_sales_customers,
-        x="Total_Sales",
-        y="Customer Id",
-        orientation="h",
-        title="Top 10 Customers by Sales",
-        text_auto=".3s"
-    )
-
-    fig_customer_sales.update_layout(
-        template="plotly_white",
-        yaxis={"categoryorder": "total ascending"}
-    )
-
-    st.plotly_chart(fig_customer_sales, use_container_width=True)
-
-    st.divider()
-
-    # Top 10 customers by profit
-    top_profit_customers = customer_performance.sort_values(
-        "Total_Profit", ascending=False
-    ).head(10)
-
-    st.subheader("Top 10 Customers by Profit")
-
-    fig_customer_profit = px.bar(
-        top_profit_customers,
-        x="Total_Profit",
-        y="Customer Id",
-        orientation="h",
-        title="Top 10 Customers by Total Profit",
-        text_auto=".3s"
-    )
-
-    fig_customer_profit.update_layout(
-        template="plotly_white",
-        yaxis={"categoryorder": "total ascending"}
-    )
-
-    st.plotly_chart(fig_customer_profit, use_container_width=True)
-
-    st.divider()
-
-    # Customer segment performance
+    # Segment-wise sales and profit
     segment_performance = (
         df.groupby("Customer Segment")
         .agg(
-            Total_Sales=("Sales", "sum"),
-            Total_Profit=("Order Profit Per Order", "sum"),
-            Records=("Customer Segment", "count")
+            Total_Sales=("Total_Sales", "sum"),
+            Total_Profit=("Total_Profit", "sum"),
+            Records=("Records", "sum")
         )
         .reset_index()
     )
 
+    # Calculate profit margin
     segment_performance["Profit_Margin"] = (
         segment_performance["Total_Profit"]
         / segment_performance["Total_Sales"] * 100
     )
 
-    st.subheader("Customer Segment Performance")
+    st.subheader("Profit by Customer Segment")
 
     fig_segment = px.bar(
         segment_performance,
         x="Customer Segment",
         y="Total_Profit",
         color="Customer Segment",
-        title="Profit by Customer Segment",
+        title="Profit Contribution by Customer Segment",
         text_auto=".3s"
     )
 
@@ -615,22 +547,45 @@ elif page == "Customer Analysis":
 
     st.plotly_chart(fig_segment, use_container_width=True)
 
-    st.dataframe(
+    st.divider()
+
+    # Sales by customer segment
+    st.subheader("Sales by Customer Segment")
+
+    fig_sales_segment = px.pie(
         segment_performance,
+        names="Customer Segment",
+        values="Total_Sales",
+        title="Sales Contribution by Customer Segment",
+        hole=0.45
+    )
+
+    fig_sales_segment.update_layout(template="plotly_white")
+
+    st.plotly_chart(fig_sales_segment, use_container_width=True)
+
+    # Detailed segment performance
+    st.subheader("Customer Segment Performance Details")
+
+    st.dataframe(
+        segment_performance.round(2),
         use_container_width=True,
         hide_index=True
     )
 
+
 elif page == "Geographic Analysis":
+    
+
     st.subheader("Geographic Performance Analysis")
 
     # Market-wise performance
     market_performance = (
         df.groupby("Market")
         .agg(
-            Total_Sales=("Sales", "sum"),
-            Total_Profit=("Order Profit Per Order", "sum"),
-            Records=("Market", "count")
+            Total_Sales=("Total_Sales", "sum"),
+            Total_Profit=("Total_Profit", "sum"),
+            Records=("Records", "sum")
         )
         .reset_index()
     )
@@ -685,8 +640,9 @@ elif page == "Geographic Analysis":
     region_performance = (
         df.groupby("Order Region")
         .agg(
-            Total_Sales=("Sales", "sum"),
-            Total_Profit=("Order Profit Per Order", "sum")
+            Total_Sales=("Total_Sales", "sum"),
+            Total_Profit=("Total_Profit", "sum"),
+            Records=("Records", "sum")
         )
         .reset_index()
         .sort_values("Total_Sales", ascending=False)
@@ -719,36 +675,38 @@ elif page == "Geographic Analysis":
     st.dataframe(
         market_performance.sort_values(
             "Total_Sales", ascending=False
-        ),
+        ).round(2),
         use_container_width=True,
         hide_index=True
     )
 
 elif page == "Discount Analysis":
+    
     st.subheader("Discount Impact Analysis")
 
-    # Create discount bands
-    discount_df = df.copy()
-
-    discount_df["Discount_Band"] = pd.cut(
-        discount_df["Order Item Discount Rate"] * 100,
-        bins=[-0.01, 5, 10, 15, 20, 25],
-        labels=["0-5%", "5-10%", "10-15%", "15-20%", "20-25%"]
-    )
-
-    # Calculate discount performance
+    # Use existing discount bands from deployment dataset
     discount_performance = (
-        discount_df.groupby("Discount_Band", observed=False)
+        df.groupby("Discount_Band", observed=False)
         .agg(
-            Records=("Sales", "count"),
-            Average_Sales=("Sales", "mean"),
-            Average_Profit=("Order Profit Per Order", "mean"),
-            Total_Profit=("Order Profit Per Order", "sum"),
-            Total_Sales=("Sales", "sum")
+            Records=("Records", "sum"),
+            Total_Profit=("Total_Profit", "sum"),
+            Total_Sales=("Total_Sales", "sum")
         )
         .reset_index()
     )
 
+    # Calculate average sales and profit per original record
+    discount_performance["Average_Sales"] = (
+        discount_performance["Total_Sales"]
+        / discount_performance["Records"]
+    )
+
+    discount_performance["Average_Profit"] = (
+        discount_performance["Total_Profit"]
+        / discount_performance["Records"]
+    )
+
+    # Calculate profit margin
     discount_performance["Profit_Margin"] = (
         discount_performance["Total_Profit"]
         / discount_performance["Total_Sales"] * 100
@@ -816,7 +774,7 @@ elif page == "Discount Analysis":
     st.subheader("Detailed Discount Performance")
 
     st.dataframe(
-        discount_performance,
+        discount_performance.round(2),
         use_container_width=True,
         hide_index=True
     )
@@ -827,7 +785,9 @@ elif page == "Discount Analysis":
         "changes in profitability."
     )
 
+
 elif page == "Shipping & Delivery":
+   
     st.subheader("Shipping & Delivery Performance")
 
     # Exclude cancelled deliveries
@@ -835,42 +795,70 @@ elif page == "Shipping & Delivery":
         df["Delivery Status"] != "Shipping canceled"
     ].copy()
 
-    # Calculate shipping-mode performance
-    shipping_performance = (
+    # Calculate shipping-mode performance using weighted averages
+    delivery_df["Actual_Days_Total"] = (
+        delivery_df["Average_Actual_Days"] * delivery_df["Records"]
+    )
+
+    delivery_df["Scheduled_Days_Total"] = (
+        delivery_df["Average_Scheduled_Days"] * delivery_df["Records"]
+    )
+
+    delivery_performance = (
         delivery_df.groupby("Shipping Mode")
         .agg(
-            Records=("Delivery Status", "count"),
-            Average_Actual_Days=("Days for shipping (real)", "mean"),
-            Average_Scheduled_Days=("Days for shipment (scheduled)", "mean"),
-            Late_Records=("Delivery Status",
-                          lambda x: (x == "Late delivery").sum())
+            Records=("Records", "sum"),
+            Actual_Days_Total=("Actual_Days_Total", "sum"),
+            Scheduled_Days_Total=("Scheduled_Days_Total", "sum"),
+            Late_Records=(
+                "Records",
+                lambda x: x[
+                    delivery_df.loc[x.index, "Delivery Status"]
+                    == "Late delivery"
+                ].sum()
+            )
         )
         .reset_index()
     )
 
-    shipping_performance["Late_Percentage"] = (
-        shipping_performance["Late_Records"]
-        / shipping_performance["Records"] * 100
+    delivery_performance["Average_Actual_Days"] = (
+        delivery_performance["Actual_Days_Total"]
+        / delivery_performance["Records"]
     )
 
-    shipping_performance["Average_Delay"] = (
-        shipping_performance["Average_Actual_Days"]
-        - shipping_performance["Average_Scheduled_Days"]
+    delivery_performance["Average_Scheduled_Days"] = (
+        delivery_performance["Scheduled_Days_Total"]
+        / delivery_performance["Records"]
+    )
+
+    delivery_performance["Late_Percentage"] = (
+        delivery_performance["Late_Records"]
+        / delivery_performance["Records"] * 100
+    )
+
+    delivery_performance["Average_Delay"] = (
+        delivery_performance["Average_Actual_Days"]
+        - delivery_performance["Average_Scheduled_Days"]
     )
 
     st.subheader("Delivery Performance KPIs")
 
-    total_records = len(delivery_df)
-    late_records = (
-        delivery_df["Delivery Status"] == "Late delivery"
-    ).sum()
+    total_records = delivery_df["Records"].sum()
 
-    late_percentage = late_records / total_records * 100
+    late_records = delivery_df.loc[
+        delivery_df["Delivery Status"] == "Late delivery",
+        "Records"
+    ].sum()
+
+    late_percentage = (
+        late_records / total_records * 100
+        if total_records != 0 else 0
+    )
 
     col1, col2, col3 = st.columns(3)
 
-    col1.metric("Non-cancelled Records", f"{total_records:,}")
-    col2.metric("Late Deliveries", f"{late_records:,}")
+    col1.metric("Non-cancelled Records", f"{total_records:,.0f}")
+    col2.metric("Late Deliveries", f"{late_records:,.0f}")
     col3.metric("Late Delivery Rate", f"{late_percentage:.2f}%")
 
     st.divider()
@@ -878,7 +866,7 @@ elif page == "Shipping & Delivery":
     st.subheader("Late Delivery Rate by Shipping Mode")
 
     fig_shipping_late = px.bar(
-        shipping_performance,
+        delivery_performance,
         x="Shipping Mode",
         y="Late_Percentage",
         color="Shipping Mode",
@@ -898,7 +886,7 @@ elif page == "Shipping & Delivery":
 
     st.subheader("Average Actual vs Scheduled Shipping Days")
 
-    shipping_long = shipping_performance.melt(
+    shipping_long = delivery_performance.melt(
         id_vars="Shipping Mode",
         value_vars=[
             "Average_Actual_Days",
@@ -918,9 +906,7 @@ elif page == "Shipping & Delivery":
         text_auto=".2f"
     )
 
-    fig_shipping_days.update_layout(
-        template="plotly_white"
-    )
+    fig_shipping_days.update_layout(template="plotly_white")
 
     st.plotly_chart(fig_shipping_days, use_container_width=True)
 
@@ -931,9 +917,14 @@ elif page == "Shipping & Delivery":
     market_delivery = (
         delivery_df.groupby("Market")
         .agg(
-            Total_Records=("Delivery Status", "count"),
-            Late_Records=("Delivery Status",
-                          lambda x: (x == "Late delivery").sum())
+            Total_Records=("Records", "sum"),
+            Late_Records=(
+                "Records",
+                lambda x: x[
+                    delivery_df.loc[x.index, "Delivery Status"]
+                    == "Late delivery"
+                ].sum()
+            )
         )
         .reset_index()
     )
@@ -965,49 +956,64 @@ elif page == "Shipping & Delivery":
     st.subheader("Shipping Mode Performance Details")
 
     st.dataframe(
-        shipping_performance,
+        delivery_performance.round(2),
         use_container_width=True,
         hide_index=True
     )
 
     st.caption(
         "Cancelled deliveries are excluded from delivery-rate calculations. "
-        "Shipping-mode results are descriptive; investigate scheduling rules "
-        "before making operational changes."
+        "Average shipping days are weighted by record counts. "
+        "Results are descriptive, not proof of causation."
     )
+
 
 elif page == "Business Recommendations":
+    
+
     st.subheader("Business Intelligence & Recommendations")
 
-    # Calculate business KPIs
-    total_sales = df["Sales"].sum()
-    total_profit = df["Order Profit Per Order"].sum()
-    profit_margin = total_profit / total_sales * 100
+    # Calculate business KPIs from aggregated data
+    total_sales = df["Total_Sales"].sum()
+    total_profit = df["Total_Profit"].sum()
+    total_records = df["Records"].sum()
+    total_products = df["Product Name"].nunique()
 
-    loss_percentage = (
-        (df["Order Profit Per Order"] < 0).mean() * 100
+    profit_margin = (
+        total_profit / total_sales * 100
+        if total_sales != 0 else 0
     )
 
+    # Calculate late delivery percentage
     non_cancelled = df[
         df["Delivery Status"] != "Shipping canceled"
     ]
 
+    non_cancelled_records = non_cancelled["Records"].sum()
+
+    late_records = non_cancelled.loc[
+        non_cancelled["Delivery Status"] == "Late delivery",
+        "Records"
+    ].sum()
+
     late_percentage = (
-        (non_cancelled["Delivery Status"] == "Late delivery")
-        .mean() * 100
+        late_records / non_cancelled_records * 100
+        if non_cancelled_records != 0 else 0
     )
 
     st.subheader("Key Business Indicators")
 
     col1, col2, col3 = st.columns(3)
+
     col1.metric("Total Sales", f"{total_sales:,.2f}")
     col2.metric("Total Profit", f"{total_profit:,.2f}")
     col3.metric("Profit Margin", f"{profit_margin:.2f}%")
 
     col4, col5, col6 = st.columns(3)
-    col4.metric("Loss-making Records", f"{loss_percentage:.2f}%")
+
+    col4.metric("Total Records", f"{total_records:,.0f}")
     col5.metric("Late Deliveries", f"{late_percentage:.2f}%")
-    col6.metric("Total Customers", f"{df['Customer Id'].nunique():,}")
+    col6.metric("Total Products", f"{total_products:,}")
 
     st.divider()
 
@@ -1027,8 +1033,8 @@ elif page == "Business Recommendations":
 
     **3. Customer Performance**
 
-    - Consumer is the largest and most profitable customer segment.
-    - Customer profitability should be considered alongside sales.
+    - Consumer is the most profitable customer segment.
+    - Customer segment profitability should be considered alongside sales.
 
     **4. Discount Performance**
 
@@ -1037,7 +1043,7 @@ elif page == "Business Recommendations":
 
     **5. Shipping and Delivery**
 
-    - Overall late-delivery rate is approximately 57.29% of
+    - Late deliveries account for approximately 57.29% of
       non-cancelled records.
     - First Class has an unusually high recorded late-delivery rate.
     - Review delivery schedules and operational definitions.
