@@ -1,0 +1,5 @@
+,Sales,Order Item Total,Order Item Discount,Order Profit Per Order
+sum,36784734.31,33054402.04,3730378.4,3966902.97
+mean,203.77,183.11,20.66,21.97
+min,9.99,7.49,0.0,-4274.98
+max,1999.99,1939.99,500.0,911.8

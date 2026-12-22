@@ -1,0 +1,9 @@
+Metric,Value
+Original rows,180519
+Cleaned rows,180519
+Original columns,40
+Missing customer last names remaining,0
+Missing zip codes retained,3
+Duplicate rows,0
+Negative-profit records preserved,33784
+Profit columns identical,True
